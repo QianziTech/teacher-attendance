@@ -1,0 +1,45 @@
+# Gradle / Android Studio
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+.externalNativeBuild/
+app/release/
+app/debug/
+*.apk
+*.aab
+*.aar
+!gradle/wrapper/gradle-wrapper.jar
+
+# 签名与密钥
+*.jks
+*.keystore
+keystore.properties
+
+# 测试与工具输出
+*.hprof
+*.log
+monkey-output/
+test-results/
+*/test-results/
+
+# Python / 本地网页包
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 临时文件
+*.swp
+*.tmp
+~$*.docx
+*.bak
