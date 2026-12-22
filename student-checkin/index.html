@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>课堂签到</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="shell">
+    <section class="card">
+        <div class="eyebrow">教师考勤 · 路线 B 局域网签到</div>
+        <h1 id="courseName">{{COURSE_NAME}}</h1>
+        <p class="meta">
+            <span id="className">{{CLASS_NAME}}</span>
+            <span class="dot">·</span>
+            <span id="sessionTime">{{SESSION_TIME}}</span>
+            <span id="demoHint" class="tag">{{DEMO_HINT}}</span>
+        </p>
+        <p class="hint">{{LATE_HINT}}</p>
+
+        <div id="btNotice" class="notice" hidden>
+            当前是 localhost 本地预览。路线 A 的 Web Bluetooth 蓝牙签到将在后续版本启用；课堂签到请使用教师提供的局域网网址。
+        </div>
+
+        <form id="checkinForm" novalidate>
+            <label for="stuNo">学号</label>
+            <input id="stuNo" name="stuNo" type="text" maxlength="32" autocomplete="off"
+                   inputmode="text" placeholder="请输入你的学号" required>
+
+            <label for="code">6 位签到码</label>
+            <input id="code" name="code" type="text" maxlength="6" autocomplete="off"
+                   inputmode="numeric" pattern="[0-9]{6}" placeholder="请输入教师展示的签到码" required>
+
+            <button id="submitBtn" type="submit">提交签到</button>
+        </form>
+
+        <div id="message" class="message" role="status" aria-live="polite"></div>
+    </section>
+
+    <footer class="footer">
+        <p>请确认笔记本与教师设备处于同一可互通局域网。</p>
+        <p>页面不会展示其他学生名单，也不会收集密码、证件号或定位信息。</p>
+    </footer>
+</main>
+<script src="/bluetooth.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
