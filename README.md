@@ -2,10 +2,10 @@
 
 面向高校 C++、少儿编程与 GESP 小班（10～30 人）的安卓教师考勤工具。教师端是唯一数据中心，学生端使用浏览器，不要求安装 App。
 
-当前仓库处于 **V3.0 P0 第一阶段**：
+当前仓库已完成 **V3.0 P0 第一阶段**的 Phase 0～2 与路线 B 局域网 Web 签到，并完成 JVM 单元测试与 Android 模拟器端到端验证：
 
-- 已完成：传统考勤、教师端五页签、SQLite 数据层、路线 B 局域网 Web 签到。
-- 后续：路线 A（localhost + Web Bluetooth / BLE GATT）、P1（二维码、个人口令、修改日志、备份恢复）。
+- 已完成：工程骨架与规范、传统考勤、教师端五页签、SQLite 数据层、统一业务层、路线 B 局域网 Web 签到、统计与 CSV 导出。
+- 后续：路线 A（localhost + Web Bluetooth / BLE GATT，当前仅占位）、P1（二维码、个人口令、修改日志、备份恢复）。
 
 ## 工程信息
 
@@ -17,6 +17,17 @@
 - 数据：SQLiteOpenHelper（数据库版本 3）
 - HTTP：内置纯 Java `ServerSocket` 服务，无额外第三方依赖
 - 学生网页：仓库根目录 `student-checkin/`，同时作为 App assets 来源
+
+## 当前验证状态
+
+| 验证项 | 状态 | 说明 |
+|---|---|---|
+| JVM 单元/集成测试 | 通过 | 9 个测试类共 54 项，0 失败；覆盖状态机、令牌、CSV、HTTP 解析、限流、真实 socket 服务与 30 并发签到 |
+| Debug 构建 | 通过 | `:app:assembleDebug` 成功，APK 位于 `app/build/outputs/apk/debug/app-debug.apk` |
+| 模拟器端到端 | 通过 | Android 14（API 34）AVD `ch8test`，通过 `adb forward` 完成开课、建场次、Web 签到、人工请假、403/409、自动刷新、结束停服、统计与 SAF CSV 导出，无崩溃日志 |
+| 真实局域网/真机 | 待验证 | 未连接真机；跨设备局域网互通、AP 隔离、手机浏览器兼容性与路线 A BLE 尚未真机验收 |
+
+详细记录见 [测试与验收记录](docs/测试与验收记录.md)。模拟器验收截图：`docs/screenshots/`。
 
 ## 快速开始
 
@@ -36,10 +47,10 @@ sdk.dir=C\:\\Users\\你的用户名\\AppData\\Local\\Android\\Sdk
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline --console=plain
 ```
 
-若本机没有离线缓存，去掉 `--offline` 让 Gradle 下载依赖。Debug APK 位于：
+依赖缓存已具备时可使用 `--offline`；首次在新环境构建请去掉 `--offline` 让 Gradle 下载依赖。Debug APK 位于：
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
@@ -47,12 +58,12 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### 3. 教师端演示流程
 
-1. 打开「设置」→「生成演示课程与名单」，自动创建演示课程和 10 名学生。
-2. 打开「考勤」→ 选择课程、迟到判定分钟数、入口模式「仅局域网 Web」，点击「创建场次」。
+1. 打开「设置」→「生成演示课程与 10 名学生」，自动创建演示课程和 10 名学生。
+2. 打开「考勤」→ 选择课程、迟到判定分钟数（默认 10 分钟）、入口模式「仅局域网 Web」，点击「创建场次」。
 3. 打开「路线 B · 局域网 Web 签到」开关；确认教师设备已连接 Wi-Fi 或热点后，把卡片上的网址和 6 位签到码展示给学生。
-4. 学生笔记本连接同一局域网，在浏览器访问该网址，输入学号和签到码提交。
-5. 教师端在名单中查看状态，可人工修正、请假、撤销或解除锁定。
-6. 点击「结束场次」，到「统计」查看场次与累计出勤，并导出 UTF-8 CSV。
+4. 学生设备连接同一局域网，在浏览器访问该网址，输入学号和签到码提交。
+5. 教师端名单每 2.5 秒自动刷新签到状态，也可人工修正、请假、撤销或解除锁定。
+6. 点击「结束场次」，到「统计」查看场次与累计出勤，并导出 UTF-8 CSV（带 BOM，可用 Excel 直接打开）。
 
 ### 4. 学生 localhost 网页包
 
@@ -74,8 +85,9 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ## 已知边界
 
-- 路线 A（BLE 广播、GATT 服务、Web Bluetooth、GATT 帧协议）尚未实现，界面保留占位卡片。
+- 路线 A（BLE 广播、GATT 服务、Web Bluetooth、GATT 帧协议）尚未实现，界面保留占位卡片与权限入口。
 - 路线 B 为受控课堂演示用的明文 HTTP，仅用于同一可互通局域网，禁止公网映射。
-- 应用退到后台时会停止 Web 服务并使当前入口令牌失效，回到前台需重新开启。
-- 模拟器/单元测试不能替代真机 BLE 与真实跨设备局域网验收。
-- P1 的二维码、个人随机口令、修改日志、备份恢复暂未实现。
+- 应用退到后台时会停止 Web 服务并使当前入口令牌失效，回到前台需重新开启；进程重启后会恢复进行中场次，但入口保持关闭。
+- 模拟器与 JVM 测试不能替代真机 BLE 与真实跨设备局域网验收。
+- P1 的二维码、个人随机口令、修改日志、备份恢复暂未实现；应用内 PIN 未实现；当前仅支持竖屏。
+- V1/V2 旧库迁移仅预留兼容逻辑，仓库内无旧版工程可供完整迁移测试。
