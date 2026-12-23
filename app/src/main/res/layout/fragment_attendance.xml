@@ -227,6 +227,61 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- 签到码：BLE 与 Web 共用 -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardCode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/outline"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="当前签到码（BLE 与 Web 共用）"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:letterSpacing="0.18"
+                    android:text="------"
+                    android:textColor="@color/text_primary"
+                    android:textSize="38sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCodeExpiry"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRefreshCode"
+                    style="@style/Widget.Attendance.SmallOutlined"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="刷新签到码" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- 路线 B：局域网 Web -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardWeb"
@@ -317,53 +372,13 @@
                         android:textIsSelectable="true"
                         android:textSize="13sp" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCopyUrl"
-                            style="@style/Widget.Attendance.SmallOutlined"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="复制地址" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnRefreshCode"
-                            style="@style/Widget.Attendance.SmallOutlined"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginLeft="8dp"
-                            android:text="刷新签到码" />
-                    </LinearLayout>
-
-                    <TextView
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCopyUrl"
+                        style="@style/Widget.Attendance.SmallOutlined"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="当前签到码"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/tvCode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:letterSpacing="0.18"
-                        android:text="------"
-                        android:textColor="@color/text_primary"
-                        android:textSize="38sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvCodeExpiry"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:layout_marginTop="8dp"
+                        android:text="复制地址" />
                 </LinearLayout>
 
                 <TextView
@@ -376,7 +391,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 路线 A：BLE 占位 -->
+        <!-- 路线 A：localhost + Web Bluetooth -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardBle"
             android:layout_width="match_parent"
@@ -419,7 +434,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="本阶段仅保留入口占位，后续实现广播、GATT 与网页蓝牙"
+                            android:text="学生笔记本本机网页 · 蓝牙 GATT · 无需 Wi-Fi"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -428,8 +443,7 @@
                         android:id="@+id/switchBle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:enabled="false"
-                        android:contentDescription="路线 A 蓝牙签到占位开关" />
+                        android:contentDescription="蓝牙签到开关" />
                 </LinearLayout>
 
                 <TextView
@@ -437,9 +451,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="未启用（路线 A 阶段实现）"
+                    android:text="尚未开启"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvBleHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="学生操作：打开本机 localhost 网页 → 点击「连接教师蓝牙」→ 输入学号与 6 位签到码。连接成功不等于签到成功，以名单为准。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

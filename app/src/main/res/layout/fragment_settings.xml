@@ -66,7 +66,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="申请蓝牙权限（路线 A 预留）" />
+                    android:text="申请蓝牙权限" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -175,7 +175,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="蓝牙连接/超时（秒，5～120，路线 A 使用）"
+                    android:text="蓝牙分片重组超时（秒，5～120，重启应用后生效）"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -237,11 +237,19 @@
                     android:layout_marginTop="8dp"
                     android:text="模拟一条自动签到（验证统一业务层）" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMockBleCheckIn"
+                    style="@style/Widget.Attendance.SmallOutlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="模拟一条 BLE 签到（走帧协议）" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="模拟签到不校验入口令牌与签到码，仅用于没有真机 BLE 时验证状态机、防重和统计；正式 Web 签到请走路线 B 页面。"
+                    android:text="「模拟自动签到」不校验入口令牌与签到码，仅验证统一业务层；「模拟 BLE 签到」真实走拆帧、重组、令牌与签到码校验和结果帧，只跳过蓝牙硬件。两者都不能替代真机 BLE 与笔记本 Web Bluetooth 验收。"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

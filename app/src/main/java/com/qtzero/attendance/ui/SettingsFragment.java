@@ -19,17 +19,22 @@ import com.google.android.material.button.MaterialButton;
 import com.qtzero.attendance.AppContainer;
 import com.qtzero.attendance.AttendanceApp;
 import com.qtzero.attendance.R;
+import com.qtzero.attendance.ble.GattProtocol;
+import com.qtzero.attendance.ble.MockBleClient;
 import com.qtzero.attendance.data.Repository;
 import com.qtzero.attendance.data.model.AttendanceRecord;
 import com.qtzero.attendance.data.model.AttendanceSession;
 import com.qtzero.attendance.domain.AttendanceService;
 import com.qtzero.attendance.domain.CheckInResult;
 import com.qtzero.attendance.domain.Status;
+import com.qtzero.attendance.domain.TimeProvider;
+import com.qtzero.attendance.domain.TokenManager;
 import com.qtzero.attendance.util.AppConfig;
 import com.qtzero.attendance.util.PermissionUtil;
 import com.qtzero.attendance.web.NetworkAddressProvider;
 
 import java.util.List;
+import java.util.UUID;
 
 public final class SettingsFragment extends Fragment {
     private static final int REQ_BLE_PERMISSION = 3001;
@@ -45,6 +50,7 @@ public final class SettingsFragment extends Fragment {
     private EditText etPort;
     private EditText etBleTimeout;
     private MaterialButton btnMockCheckIn;
+    private MaterialButton btnMockBleCheckIn;
 
     @Nullable
     @Override
@@ -67,12 +73,14 @@ public final class SettingsFragment extends Fragment {
         etPort = view.findViewById(R.id.etPort);
         etBleTimeout = view.findViewById(R.id.etBleTimeout);
         btnMockCheckIn = view.findViewById(R.id.btnMockCheckIn);
+        btnMockBleCheckIn = view.findViewById(R.id.btnMockBleCheckIn);
 
         tvServiceUuid.setText("Service: " + AppConfig.SERVICE_UUID
                 + "\nSESSION: " + AppConfig.CHARACTERISTIC_SESSION_UUID
                 + "\nCHECKIN: " + AppConfig.CHARACTERISTIC_CHECKIN_UUID
                 + "\nRESULT: " + AppConfig.CHARACTERISTIC_RESULT_UUID);
-        tvVersionInfo.setText("版本 3.0.0 · 阶段：传统考勤 + 路线 B 局域网 Web\n路线 A（BLE GATT / Web Bluetooth）将在后续阶段实现。");
+        tvVersionInfo.setText("版本 3.0.0 · 阶段：传统考勤 + 路线 A 蓝牙 GATT + 路线 B 局域网 Web\n"
+                + "路线 A 的广播、GATT 服务与帧协议已实现；真机 BLE 外设模式与笔记本 Web Bluetooth 仍需实测。");
 
         etPort.setText(String.valueOf(container.getHttpPort()));
         etBleTimeout.setText(String.valueOf(container.getBleTimeoutSec()));
@@ -91,6 +99,7 @@ public final class SettingsFragment extends Fragment {
         view.findViewById(R.id.btnSaveTimeout).setOnClickListener(v -> saveBleTimeout());
         view.findViewById(R.id.btnDemoSetup).setOnClickListener(v -> createDemoSetup());
         btnMockCheckIn.setOnClickListener(v -> mockCheckIn());
+        btnMockBleCheckIn.setOnClickListener(v -> mockBleCheckIn());
     }
 
     @Override
@@ -188,7 +197,8 @@ public final class SettingsFragment extends Fragment {
             return;
         }
         container.setBleTimeoutSec(seconds);
-        Toast.makeText(requireContext(), "蓝牙超时已保存为 " + seconds + " 秒（路线 A 使用）", Toast.LENGTH_SHORT).show();
+        Toast.makeText(requireContext(), "蓝牙超时已保存为 " + seconds + " 秒（路线 A 分片重组超时，重启应用后生效）",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void createDemoSetup() {
@@ -249,6 +259,79 @@ public final class SettingsFragment extends Fragment {
                 }
                 btnMockCheckIn.setEnabled(true);
                 Toast.makeText(requireContext(), "模拟失败：" + message(error), Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    /**
+     * 模拟一条 BLE 签到：真实走帧协议（拆帧 → 按序写入 → 重组 → 统一业务层 → 结果帧），
+     * 仅跳过蓝牙硬件。用于没有 BLE 外设真机时验证协议解析、防重与人工优先。
+     */
+    private void mockBleCheckIn() {
+        btnMockBleCheckIn.setEnabled(false);
+        container.runTask(() -> {
+            AttendanceSession ongoing = service.getOngoingSession();
+            if (ongoing == null) {
+                return "当前没有进行中的场次，请先在「考勤」页创建场次";
+            }
+            if (!ongoing.mode.allowsBle()) {
+                return "当前场次未启用蓝牙入口，请创建「仅 BLE」或「双入口」场次";
+            }
+            List<AttendanceRecord> records = service.listRecords(ongoing.id);
+            AttendanceRecord target = null;
+            for (AttendanceRecord r : records) {
+                if (r.status == Status.ABSENT && !r.manualLock
+                        && r.source == com.qtzero.attendance.domain.Source.NONE) {
+                    target = r;
+                    break;
+                }
+            }
+            if (target == null) {
+                return "当前场次没有可模拟签到的未到学生";
+            }
+            TokenManager.RuntimeSnapshot snapshot = service.getRuntimeSnapshot(ongoing.id);
+            boolean enabledHere = false;
+            String token;
+            if (snapshot != null && snapshot.bleEnabled && snapshot.bleToken != null) {
+                token = snapshot.bleToken;
+            } else {
+                token = service.enableBle(ongoing.id);
+                enabledHere = true;
+            }
+            try {
+                String code = snapshot != null && snapshot.code != null
+                        ? snapshot.code : service.refreshCode(ongoing.id);
+                String requestId = UUID.randomUUID().toString();
+                int frameCount = MockBleClient.frames(
+                        MockBleClient.buildRequestJson(token, target.stuNoSnapshot, code, requestId)).size();
+                MockBleClient.MockResult result = MockBleClient.simulate(service, TimeProvider.SYSTEM,
+                        Runnable::run, token, target.stuNoSnapshot, code, requestId);
+                return "模拟 BLE 结果（" + target.nameSnapshot + "，" + frameCount + " 帧）："
+                        + MockBleClient.describe(result.resultCode);
+            } catch (GattProtocol.ProtocolException e) {
+                return "模拟 BLE 请求被协议拒绝：" + e.getMessage();
+            } finally {
+                if (enabledHere) {
+                    service.disableBle();
+                }
+            }
+        }, new AppContainer.TaskCallback<String>() {
+            @Override
+            public void onSuccess(String value) {
+                if (getView() == null) {
+                    return;
+                }
+                btnMockBleCheckIn.setEnabled(true);
+                Toast.makeText(requireContext(), value, Toast.LENGTH_LONG).show();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                if (getView() == null) {
+                    return;
+                }
+                btnMockBleCheckIn.setEnabled(true);
+                Toast.makeText(requireContext(), "模拟 BLE 失败：" + message(error), Toast.LENGTH_SHORT).show();
             }
         });
     }

@@ -63,6 +63,25 @@ public final class AttendanceService {
         tokens.disableWeb();
     }
 
+    public String enableBle(long sessionId) {
+        AttendanceSession session = store.getSession(sessionId);
+        if (session == null) {
+            throw new IllegalStateException("场次不存在");
+        }
+        if (!session.ongoing()) {
+            throw new IllegalStateException("场次已结束");
+        }
+        if (!session.mode.allowsBle()) {
+            throw new IllegalStateException("该场次未启用蓝牙入口");
+        }
+        tokens.attachSession(sessionId, now());
+        return tokens.enableBle(sessionId, now());
+    }
+
+    public void disableBle() {
+        tokens.disableBle();
+    }
+
     public String refreshCode(long sessionId) {
         AttendanceSession session = store.getSession(sessionId);
         if (session == null || !session.ongoing()) {
@@ -77,6 +96,10 @@ public final class AttendanceService {
 
     public boolean isWebEnabled(long sessionId) {
         return tokens.snapshot(sessionId, now()).webEnabled;
+    }
+
+    public boolean isBleEnabled(long sessionId) {
+        return tokens.snapshot(sessionId, now()).bleEnabled;
     }
 
     public WebPageInfo getWebPageInfo(String token) {

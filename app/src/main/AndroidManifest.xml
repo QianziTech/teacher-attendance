@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- 路线 A 预留：本阶段仅做权限入口与占位，不启动广播/GATT -->
+    <!-- 路线 A：BLE 广播与 GATT 服务；不申请 BLUETOOTH_SCAN（教师端不扫描学生设备） -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />

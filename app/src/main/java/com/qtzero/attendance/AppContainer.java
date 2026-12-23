@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.qtzero.attendance.ble.BleEntryManager;
 import com.qtzero.attendance.data.Repository;
 import com.qtzero.attendance.domain.AttendanceService;
 import com.qtzero.attendance.domain.TimeProvider;
@@ -33,9 +34,11 @@ public final class AppContainer {
     private final TokenManager tokenManager;
     private final AttendanceService attendanceService;
     private final WebEntryManager webEntryManager;
+    private final BleEntryManager bleEntryManager;
     private final AttendanceCoordinator coordinator;
     private final SharedPreferences prefs;
     private final ExecutorService ioExecutor;
+    private final ExecutorService bleExecutor;
     private final Handler mainHandler;
 
     public AppContainer(Context context) {
@@ -45,7 +48,6 @@ public final class AppContainer {
         this.attendanceService = new AttendanceService(repository, tokenManager, TimeProvider.SYSTEM);
         AndroidAssetProvider assetProvider = new AndroidAssetProvider(appContext);
         this.webEntryManager = new WebEntryManager(attendanceService, assetProvider, TimeProvider.SYSTEM);
-        this.coordinator = new AttendanceCoordinator(attendanceService, webEntryManager);
         this.prefs = appContext.getSharedPreferences(AppConfig.PREFS, Context.MODE_PRIVATE);
         final AtomicInteger counter = new AtomicInteger(0);
         ThreadFactory factory = r -> {
@@ -54,6 +56,14 @@ public final class AppContainer {
             return t;
         };
         this.ioExecutor = Executors.newFixedThreadPool(2, factory);
+        this.bleExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "ble-io");
+            t.setDaemon(true);
+            return t;
+        });
+        this.bleEntryManager = new BleEntryManager(appContext, attendanceService, TimeProvider.SYSTEM,
+                bleExecutor, getBleTimeoutSec() * 1000L);
+        this.coordinator = new AttendanceCoordinator(attendanceService, webEntryManager, bleEntryManager);
         this.mainHandler = new Handler(Looper.getMainLooper());
     }
 
@@ -71,6 +81,10 @@ public final class AppContainer {
 
     public WebEntryManager getWebEntryManager() {
         return webEntryManager;
+    }
+
+    public BleEntryManager getBleEntryManager() {
+        return bleEntryManager;
     }
 
     public SharedPreferences getPrefs() {

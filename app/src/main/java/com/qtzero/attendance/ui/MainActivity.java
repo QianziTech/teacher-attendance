@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.qtzero.attendance.AttendanceApp;
+import com.qtzero.attendance.AttendanceCoordinator;
 import com.qtzero.attendance.AppContainer;
 import com.qtzero.attendance.R;
 
@@ -141,11 +142,17 @@ public final class MainActivity extends AppCompatActivity {
     protected void onStop() {
         super.onStop();
         if (!isChangingConfigurations() && container != null) {
-            boolean stopped = container.getCoordinator().stopWebIfRunning();
-            if (stopped) {
-                Toast.makeText(getApplicationContext(),
-                        "应用进入后台，局域网 Web 服务已停止，入口令牌已失效",
-                        Toast.LENGTH_SHORT).show();
+            AttendanceCoordinator.EntryStopSummary summary = container.getCoordinator().stopEntriesIfRunning();
+            if (summary.any()) {
+                StringBuilder message = new StringBuilder("应用进入后台，");
+                if (summary.webStopped) {
+                    message.append("局域网 Web 服务已停止");
+                }
+                if (summary.bleStopped) {
+                    message.append(summary.webStopped ? "，" : "").append("蓝牙广播与 GATT 已停止");
+                }
+                message.append("，入口令牌已失效");
+                Toast.makeText(getApplicationContext(), message.toString(), Toast.LENGTH_SHORT).show();
             }
         }
     }

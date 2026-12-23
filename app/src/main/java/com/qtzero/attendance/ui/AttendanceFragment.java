@@ -31,6 +31,7 @@ import com.qtzero.attendance.AppContainer;
 import com.qtzero.attendance.AttendanceApp;
 import com.qtzero.attendance.AttendanceCoordinator;
 import com.qtzero.attendance.R;
+import com.qtzero.attendance.ble.BleStartResult;
 import com.qtzero.attendance.data.Repository;
 import com.qtzero.attendance.data.model.AttendanceRecord;
 import com.qtzero.attendance.data.model.AttendanceSession;
@@ -40,6 +41,7 @@ import com.qtzero.attendance.domain.SessionMode;
 import com.qtzero.attendance.domain.SessionStat;
 import com.qtzero.attendance.domain.Status;
 import com.qtzero.attendance.domain.TokenManager;
+import com.qtzero.attendance.util.PermissionUtil;
 import com.qtzero.attendance.util.TimeFmt;
 import com.qtzero.attendance.web.WebStartResult;
 
@@ -49,6 +51,8 @@ import java.util.List;
 import java.util.Locale;
 
 public final class AttendanceFragment extends Fragment implements AttendanceAdapter.Listener {
+    private static final int REQ_BLE_PERMISSION = 3002;
+
     private AppContainer container;
     private AttendanceService service;
     private AttendanceCoordinator coordinator;
@@ -56,6 +60,7 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
 
     private MaterialCardView cardCreateSession;
     private MaterialCardView cardSession;
+    private MaterialCardView cardCode;
     private MaterialCardView cardWeb;
     private MaterialCardView cardBle;
     private LinearLayout layoutWebInfo;
@@ -72,6 +77,7 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
     private TextView tvCode;
     private TextView tvCodeExpiry;
     private TextView tvBleStatus;
+    private TextView tvBleHint;
     private TextView tvRecordCount;
     private TextView tvNoRecords;
     private TextView tvAttendanceEmpty;
@@ -91,9 +97,12 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Course> courses = new ArrayList<>();
     private final List<AttendanceRecord> allRecords = new ArrayList<>();
+    private final List<SessionMode> modeOptions = new ArrayList<>();
     private long ongoingId = -1L;
     private long codeExpiresAt = 0L;
     private boolean webRunning = false;
+    private boolean bleRunning = false;
+    private long pendingBleSessionId = -1L;
     private String currentWebUrl;
     private boolean refreshInFlight = false;
 
@@ -189,6 +198,107 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         }
     };
 
+    private final android.widget.CompoundButton.OnCheckedChangeListener bleListener = (button, isChecked) -> {
+        if (ongoingId <= 0L) {
+            return;
+        }
+        final long sessionId = ongoingId;
+        if (isChecked) {
+            if (!PermissionUtil.hasBlePermissions(requireContext())) {
+                setBleCheckedSilently(false);
+                pendingBleSessionId = sessionId;
+                PermissionUtil.requestBlePermissions(requireActivity(), REQ_BLE_PERMISSION);
+                Toast.makeText(requireContext(), "需要蓝牙权限才能开启路线 A，授权后自动继续",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startBle(sessionId);
+        } else {
+            switchBle.setEnabled(false);
+            container.runTask(() -> {
+                coordinator.stopBle();
+                return null;
+            }, new AppContainer.TaskCallback<Void>() {
+                @Override
+                public void onSuccess(Void value) {
+                    if (getView() != null) {
+                        switchBle.setEnabled(true);
+                        Toast.makeText(requireContext(), "蓝牙签到已停止", Toast.LENGTH_SHORT).show();
+                        refreshAll();
+                    }
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    if (getView() != null) {
+                        switchBle.setEnabled(true);
+                        showErrorDialog("停止蓝牙签到失败", errorMessage(error));
+                        refreshAll();
+                    }
+                }
+            });
+        }
+    };
+
+    private void startBle(long sessionId) {
+        switchBle.setEnabled(false);
+        container.runTask(() -> coordinator.startBle(sessionId),
+                new AppContainer.TaskCallback<BleStartResult>() {
+                    @Override
+                    public void onSuccess(BleStartResult result) {
+                        if (getView() == null) {
+                            return;
+                        }
+                        switchBle.setEnabled(true);
+                        if (result == null || !result.success) {
+                            showErrorDialog("无法开启蓝牙签到",
+                                    result == null ? "启动失败" : result.message);
+                        } else {
+                            Toast.makeText(requireContext(), "蓝牙签到已开启，请保持应用在前台",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                        refreshAll();
+                    }
+
+                    @Override
+                    public void onError(Throwable error) {
+                        if (getView() == null) {
+                            return;
+                        }
+                        switchBle.setEnabled(true);
+                        showErrorDialog("无法开启蓝牙签到", errorMessage(error));
+                        refreshAll();
+                    }
+                });
+    }
+
+    private void setBleCheckedSilently(boolean checked) {
+        switchBle.setOnCheckedChangeListener(null);
+        switchBle.setChecked(checked);
+        switchBle.setOnCheckedChangeListener(bleListener);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_BLE_PERMISSION) {
+            return;
+        }
+        long sessionId = pendingBleSessionId;
+        pendingBleSessionId = -1L;
+        if (sessionId <= 0L || getView() == null) {
+            return;
+        }
+        if (PermissionUtil.hasBlePermissions(requireContext())) {
+            setBleCheckedSilently(true);
+            startBle(sessionId);
+        } else {
+            Toast.makeText(requireContext(), "未授予蓝牙权限，路线 A 不可用，可改用路线 B 或人工点名",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -214,12 +324,12 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         btnEndSession.setOnClickListener(v -> confirmEndSession());
         btnCopyUrl.setOnClickListener(v -> copyUrl());
         btnRefreshCode.setOnClickListener(v -> refreshCode());
-        switchBle.setEnabled(false);
     }
 
     private void bindViews(View view) {
         cardCreateSession = view.findViewById(R.id.cardCreateSession);
         cardSession = view.findViewById(R.id.cardSession);
+        cardCode = view.findViewById(R.id.cardCode);
         cardWeb = view.findViewById(R.id.cardWeb);
         cardBle = view.findViewById(R.id.cardBle);
         layoutWebInfo = view.findViewById(R.id.layoutWebInfo);
@@ -236,6 +346,7 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         tvCode = view.findViewById(R.id.tvCode);
         tvCodeExpiry = view.findViewById(R.id.tvCodeExpiry);
         tvBleStatus = view.findViewById(R.id.tvBleStatus);
+        tvBleHint = view.findViewById(R.id.tvBleHint);
         tvRecordCount = view.findViewById(R.id.tvRecordCount);
         tvNoRecords = view.findViewById(R.id.tvNoRecords);
         tvAttendanceEmpty = view.findViewById(R.id.tvAttendanceEmpty);
@@ -253,9 +364,17 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
     }
 
     private void setupSpinners() {
+        modeOptions.clear();
+        modeOptions.add(SessionMode.WEB);
+        modeOptions.add(SessionMode.BOTH);
+        modeOptions.add(SessionMode.BLE);
+        modeOptions.add(SessionMode.MANUAL);
+        String[] modeLabels = new String[modeOptions.size()];
+        for (int i = 0; i < modeOptions.size(); i++) {
+            modeLabels[i] = modeOptions.get(i).label;
+        }
         ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(
-                requireContext(), android.R.layout.simple_spinner_item,
-                new String[]{SessionMode.WEB.label, SessionMode.BOTH.label, SessionMode.MANUAL.label});
+                requireContext(), android.R.layout.simple_spinner_item, modeLabels);
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerMode.setAdapter(modeAdapter);
         spinnerMode.setSelection(0);
@@ -292,6 +411,7 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(listRefresher);
         switchWeb.setOnCheckedChangeListener(null);
+        switchBle.setOnCheckedChangeListener(null);
         spinnerFilter.setOnItemSelectedListener(null);
     }
 
@@ -304,6 +424,8 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         boolean webRunning;
         String webUrl;
         int port;
+        boolean bleRunning;
+        String bleStatus;
     }
 
     private void refreshAll() {
@@ -327,6 +449,9 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
                         && container.getWebEntryManager().getSessionId() == ongoing.id;
                 state.webUrl = coordinator.getWebPrimaryUrl();
                 state.port = coordinator.getWebPort();
+                state.bleRunning = coordinator.isBleRunning()
+                        && container.getBleEntryManager().getSessionId() == ongoing.id;
+                state.bleStatus = coordinator.getBleStatusText();
             }
             return state;
         };
@@ -359,10 +484,12 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         if (ongoing == null) {
             ongoingId = -1L;
             webRunning = false;
+            bleRunning = false;
             codeExpiresAt = 0L;
             currentWebUrl = null;
             cardCreateSession.setVisibility(View.VISIBLE);
             cardSession.setVisibility(View.GONE);
+            cardCode.setVisibility(View.GONE);
             cardWeb.setVisibility(View.GONE);
             cardBle.setVisibility(View.GONE);
             layoutRecords.setVisibility(View.GONE);
@@ -417,26 +544,37 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
                         ? "未检测到局域网 IPv4 地址，请连接 Wi-Fi 或热点后关闭再重新开启。"
                         : state.webUrl);
                 btnCopyUrl.setEnabled(state.webUrl != null);
-                if (state.snapshot != null && state.snapshot.code != null) {
-                    tvCode.setText(state.snapshot.code);
-                    codeExpiresAt = state.snapshot.codeExpiresAt;
-                } else {
-                    tvCode.setText("------");
-                    codeExpiresAt = 0L;
-                }
-                updateCodeExpiry();
             } else {
                 tvWebStatus.setText("已停止（开启前请确认教师设备已接入 Wi-Fi 或热点）");
                 layoutWebInfo.setVisibility(View.GONE);
-                codeExpiresAt = 0L;
             }
         }
 
-        if (ongoing.mode.allowsBle()) {
-            tvBleStatus.setText("未启用（路线 A 阶段实现广播、GATT 与网页蓝牙）");
-        } else {
+        bleRunning = state.bleRunning;
+        switchBle.setOnCheckedChangeListener(null);
+        if (!ongoing.mode.allowsBle()) {
+            switchBle.setEnabled(false);
+            switchBle.setChecked(false);
             tvBleStatus.setText("该场次未启用蓝牙入口");
+            tvBleHint.setVisibility(View.GONE);
+        } else {
+            switchBle.setEnabled(true);
+            switchBle.setChecked(bleRunning);
+            switchBle.setOnCheckedChangeListener(bleListener);
+            tvBleHint.setVisibility(View.VISIBLE);
+            tvBleStatus.setText(state.bleStatus == null ? "未开启" : state.bleStatus);
         }
+
+        boolean anyEntry = webRunning || bleRunning;
+        cardCode.setVisibility(anyEntry ? View.VISIBLE : View.GONE);
+        if (anyEntry && state.snapshot != null && state.snapshot.code != null) {
+            tvCode.setText(state.snapshot.code);
+            codeExpiresAt = state.snapshot.codeExpiresAt;
+        } else {
+            tvCode.setText("------");
+            codeExpiresAt = 0L;
+        }
+        updateCodeExpiry();
 
         allRecords.clear();
         allRecords.addAll(state.records);
@@ -507,7 +645,12 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
     }
 
     private void updateCodeExpiry() {
-        if (!webRunning || tvCodeExpiry == null) {
+        if (tvCodeExpiry == null || cardCode == null || cardCode.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        if (codeExpiresAt <= 0L) {
+            tvCodeExpiry.setText("签到码不可用，请点击「刷新签到码」");
+            tvCodeExpiry.setTextColor(getResources().getColor(R.color.danger));
             return;
         }
         long remaining = codeExpiresAt - System.currentTimeMillis();
@@ -543,7 +686,10 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
             return;
         }
         int modePos = spinnerMode.getSelectedItemPosition();
-        SessionMode mode = modePos == 1 ? SessionMode.BOTH : modePos == 2 ? SessionMode.MANUAL : SessionMode.WEB;
+        if (modePos < 0 || modePos >= modeOptions.size()) {
+            return;
+        }
+        SessionMode mode = modeOptions.get(modePos);
         btnCreateSession.setEnabled(false);
         container.runTask(() -> coordinator.createSession(courseId, lateMinutes, mode),
                 new AppContainer.TaskCallback<Long>() {
@@ -575,7 +721,7 @@ public final class AttendanceFragment extends Fragment implements AttendanceAdap
         final long sessionId = ongoingId;
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("结束当前场次？")
-                .setMessage("结束后将立即停止局域网 Web 服务，所有入口令牌失效，学生无法继续签到。")
+                .setMessage("结束后将立即停止局域网 Web 服务与蓝牙广播，所有入口令牌失效，学生无法继续签到。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("结束场次", (dialog, which) ->
                         container.runTask(() -> {
