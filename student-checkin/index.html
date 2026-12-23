@@ -20,8 +20,11 @@
         </p>
         <p class="hint">{{LATE_HINT}}</p>
 
-        <div id="btNotice" class="notice" hidden>
-            当前是 localhost 本地预览。路线 A 的 Web Bluetooth 蓝牙签到将在后续版本启用；课堂签到请使用教师提供的局域网网址。
+        <div id="btNotice" class="notice" hidden></div>
+
+        <div id="blePanel" class="ble-panel" hidden>
+            <button id="bleConnectBtn" type="button" class="secondary">连接教师蓝牙</button>
+            <p id="bleStatus" class="ble-status">尚未连接教师蓝牙</p>
         </div>
 
         <form id="checkinForm" novalidate>
@@ -40,7 +43,7 @@
     </section>
 
     <footer class="footer">
-        <p>请确认笔记本与教师设备处于同一可互通局域网。</p>
+        <p>路线 A 使用本机回环地址与蓝牙；路线 B 需要与教师设备处于同一可互通局域网。</p>
         <p>页面不会展示其他学生名单，也不会收集密码、证件号或定位信息。</p>
     </footer>
 </main>

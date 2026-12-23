@@ -105,6 +105,42 @@ h1 {
     font-size: 13px;
 }
 
+.ble-panel {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #f8fafd;
+}
+
+.ble-panel[hidden] {
+    display: none;
+}
+
+.ble-panel button.secondary {
+    margin-top: 0;
+    height: 46px;
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+.ble-panel button.secondary:hover {
+    background: var(--primary-soft);
+}
+
+.ble-panel button.secondary:disabled {
+    background: #f2f4f7;
+    color: var(--muted);
+    border-color: var(--line);
+}
+
+.ble-status {
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
 form {
     display: flex;
     flex-direction: column;
