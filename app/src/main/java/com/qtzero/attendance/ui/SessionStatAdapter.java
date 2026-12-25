@@ -31,6 +31,8 @@ public final class SessionStatAdapter extends RecyclerView.Adapter<SessionStatAd
     }
 
     public interface Listener {
+        void onView(long sessionId);
+
         void onExport(long sessionId);
     }
 
@@ -85,6 +87,7 @@ public final class SessionStatAdapter extends RecyclerView.Adapter<SessionStatAd
             holder.tvTag.setBackground(rounded(holder.itemView, R.color.absent_bg));
         }
 
+        holder.btnViewResult.setOnClickListener(v -> listener.onView(s.id));
         holder.btnExport.setEnabled(!s.ongoing());
         holder.btnExport.setText(s.ongoing() ? "结束场次后可导出" : "导出 CSV");
         holder.btnExport.setOnClickListener(v -> listener.onExport(s.id));
@@ -108,6 +111,7 @@ public final class SessionStatAdapter extends RecyclerView.Adapter<SessionStatAd
         final TextView tvMeta;
         final TextView tvSummary;
         final TextView tvRate;
+        final MaterialButton btnViewResult;
         final MaterialButton btnExport;
 
         VH(@NonNull View itemView) {
@@ -117,6 +121,7 @@ public final class SessionStatAdapter extends RecyclerView.Adapter<SessionStatAd
             tvMeta = itemView.findViewById(R.id.tvSessionMeta);
             tvSummary = itemView.findViewById(R.id.tvSessionSummary);
             tvRate = itemView.findViewById(R.id.tvSessionRate);
+            btnViewResult = itemView.findViewById(R.id.btnViewResult);
             btnExport = itemView.findViewById(R.id.btnExportCsv);
         }
     }

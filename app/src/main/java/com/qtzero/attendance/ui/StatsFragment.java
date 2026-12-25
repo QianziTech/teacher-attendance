@@ -26,13 +26,11 @@ import com.qtzero.attendance.R;
 import com.qtzero.attendance.data.Repository;
 import com.qtzero.attendance.data.model.AttendanceSession;
 import com.qtzero.attendance.data.model.Course;
-import com.qtzero.attendance.data.model.SessionExportRow;
 import com.qtzero.attendance.domain.AttendanceService;
 import com.qtzero.attendance.domain.SessionStat;
 import com.qtzero.attendance.domain.StudentStat;
-import com.qtzero.attendance.util.CsvExporter;
+import com.qtzero.attendance.util.SessionCsvExport;
 
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -205,13 +203,14 @@ public final class StatsFragment extends Fragment implements SessionStatAdapter.
     }
 
     @Override
+    public void onView(long sessionId) {
+        startActivity(SessionResultActivity.newIntent(requireContext(), sessionId));
+    }
+
+    @Override
     public void onExport(long sessionId) {
         pendingExportSessionId = sessionId;
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/csv");
-        intent.putExtra(Intent.EXTRA_TITLE, "考勤场次_" + sessionId + ".csv");
-        startActivityForResult(intent, REQ_EXPORT_CSV);
+        startActivityForResult(SessionCsvExport.createDocumentIntent(sessionId), REQ_EXPORT_CSV);
     }
 
     @Override
@@ -227,33 +226,22 @@ public final class StatsFragment extends Fragment implements SessionStatAdapter.
             return;
         }
         final Context appContext = requireContext().getApplicationContext();
-        container.runTask(() -> {
-            List<SessionExportRow> rows = repository.getSessionExportRows(sessionId);
-            OutputStream out = appContext.getContentResolver().openOutputStream(uri, "w");
-            if (out == null) {
-                throw new IllegalStateException("无法打开导出文件");
-            }
-            try {
-                CsvExporter.write(out, rows);
-            } finally {
-                out.close();
-            }
-            return rows.size();
-        }, new AppContainer.TaskCallback<Integer>() {
-            @Override
-            public void onSuccess(Integer value) {
-                if (getView() != null) {
-                    toast("CSV 已导出：" + value + " 条记录（UTF-8 BOM）");
-                }
-            }
+        SessionCsvExport.writeAsync(container, appContext, sessionId, uri,
+                new SessionCsvExport.Callback() {
+                    @Override
+                    public void onSuccess(int rowCount) {
+                        if (getView() != null) {
+                            toast("CSV 已导出：" + rowCount + " 条记录（UTF-8 BOM）");
+                        }
+                    }
 
-            @Override
-            public void onError(Throwable error) {
-                if (getView() != null) {
-                    toast("导出失败：" + message(error));
-                }
-            }
-        });
+                    @Override
+                    public void onError(Throwable error) {
+                        if (getView() != null) {
+                            toast("导出失败：" + message(error));
+                        }
+                    }
+                });
     }
 
     private void toast(String text) {
